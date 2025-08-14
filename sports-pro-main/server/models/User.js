@@ -1,183 +1,137 @@
-const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+const express = require('express');
+const User = require('../models/User');
+const auth = require('../middleware/auth');
+const { getMe, updateUserDetails } = require('../controllers/usersController'); // <-- Import new controllers
 
-const userSchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: [true, 'Name is required'],
-    trim: true,
-    maxlength: [100, 'Name cannot exceed 100 characters']
-  },
-  email: {
-    type: String,
-    required: [true, 'Email is required'],
-    unique: true,
-    lowercase: true,
-    trim: true,
-    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please enter a valid email']
-  },
-  password: {
-    type: String,
-    required: [true, 'Password is required'],
-    minlength: [6, 'Password must be at least 6 characters']
-  },
-  age: {
-    type: Number,
-    min: [13, 'Age must be at least 13'],
-    max: [120, 'Age cannot exceed 120']
-  },
-  height: {
-    type: Number, // in cm
-    min: [100, 'Height must be at least 100cm'],
-    max: [250, 'Height cannot exceed 250cm']
-  },
-  weight: {
-    type: Number, // in kg
-    min: [30, 'Weight must be at least 30kg'],
-    max: [300, 'Weight cannot exceed 300kg']
-  },
-  bodyType: {
-    type: String,
-    enum: ['Ectomorph', 'Mesomorph', 'Endomorph', 'Not Sure'],
-    default: 'Not Sure'
-  },
-  activityLevel: {
-    type: String,
-    enum: ['Sedentary', 'Lightly Active', 'Moderately Active', 'Very Active', 'Extremely Active'],
-    default: 'Moderately Active'
-  },
-  medicalConditions: [{
-    type: String
-  }],
-  allergies: [{
-    type: String
-  }],
-  sport: {
-    type: String,
-    enum: ['Football', 'Basketball', 'Tennis', 'Swimming', 'Running', 'Cycling', 'Gym/Fitness', 'Yoga', 'Boxing', 'Golf', 'Cricket', 'Badminton', 'Other'],
-    default: 'Other'
-  },
-  experience: {
-    type: String,
-    enum: ['Beginner', 'Intermediate', 'Advanced', 'Professional'],
-    default: 'Beginner'
-  },
-  fitnessLevel: {
-    type: String,
-    enum: ['Just Starting', 'Some Experience', 'Regular Exerciser', 'Very Active'],
-    default: 'Just Starting'
-  },
-  goals: [{
-    type: String,
-    enum: ['weight-loss', 'muscle-gain', 'endurance', 'flexibility', 'strength', 'general']
-  }],
-  location: {
-    type: String,
-    trim: true
-  },
-  bio: {
-    type: String,
-    maxlength: [500, 'Bio cannot exceed 500 characters']
-  },
-  avatar: {
-    type: String,
-    default: ''
-  },
-  preferences: {
-    sports: [{
-      type: String,
-      enum: ['running', 'cycling', 'swimming', 'gym', 'tennis', 'basketball', 'football', 'yoga', 'boxing', 'golf']
-    }],
-    budget: {
-      type: String,
-      enum: ['budget', 'mid', 'premium'],
-      default: 'mid'
-    },
-    notifications: {
-      email: { type: Boolean, default: true },
-      push: { type: Boolean, default: true },
-      achievements: { type: Boolean, default: true },
-      reminders: { type: Boolean, default: true }
-    },
-    privacy: {
-      profilePublic: { type: Boolean, default: true },
-      showProgress: { type: Boolean, default: true },
-      showActivity: { type: Boolean, default: true }
-    },
-    units: {
-      weight: { type: String, enum: ['kg', 'lbs'], default: 'kg' },
-      distance: { type: String, enum: ['km', 'miles'], default: 'km' },
-      temperature: { type: String, enum: ['celsius', 'fahrenheit'], default: 'celsius' }
-    }
-  },
-  stats: {
-    totalWorkouts: { type: Number, default: 0 },
-    totalCalories: { type: Number, default: 0 },
-    currentStreak: { type: Number, default: 0 },
-    longestStreak: { type: Number, default: 0 },
-    achievements: { type: Number, default: 0 }
-  },
-  isEmailVerified: {
-    type: Boolean,
-    default: false
-  },
-  emailVerificationToken: String,
-  emailVerificationExpires: Date,
-  resetPasswordToken: String,
-  resetPasswordExpires: Date,
-  lastLogin: Date,
-  isActive: {
-    type: Boolean,
-    default: true
-  },
-  role: {
-    type: String,
-    enum: ['user', 'admin', 'moderator'],
-    default: 'user'
-  }
-}, {
-  timestamps: true
-});
+const router = express.Router();
 
-// Index for better query performance
-userSchema.index({ sport: 1 });
-userSchema.index({ location: 1 });
+// --- NEW ROUTES FOR AI COACH ---
+// @route   GET /api/users/me
+// @desc    Get current logged in user's profile for the coach
+// @access  Private
+router.get('/me', auth, getMe);
 
-// Hash password before saving
-userSchema.pre('save', async function(next) {
-  if (!this.isModified('password')) return next();
-  
+// @route   PUT /api/users/details
+// @desc    Update user health details for the coach
+// @access  Private
+router.put('/details', auth, updateUserDetails);
+
+
+// --- YOUR EXISTING ROUTES (UNCHANGED) ---
+
+// @route   GET /api/users/:id
+// @desc    Get user profile
+// @access  Private
+router.get('/:id', auth, async (req, res) => {
   try {
-    const salt = await bcrypt.genSalt(12);
-    this.password = await bcrypt.hash(this.password, salt);
-    next();
+    const { id } = req.params;
+    const user = await User.findById(id).select('-password');
+    
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({ user });
+
   } catch (error) {
-    next(error);
+    console.error('Get user error:', error);
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
-// Compare password method
-userSchema.methods.comparePassword = async function(candidatePassword) {
-  return await bcrypt.compare(candidatePassword, this.password);
-};
+// @route   PUT /api/users/:id
+// @desc    Update user profile
+// @access  Private
+router.put('/:id', auth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    if (req.user.userId !== id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
 
-// Remove password from JSON output
-userSchema.methods.toJSON = function() {
-  const user = this.toObject();
-  delete user.password;
-  delete user.emailVerificationToken;
-  delete user.emailVerificationExpires;
-  delete user.resetPasswordToken;
-  delete user.resetPasswordExpires;
-  return user;
-};
+    const user = await User.findById(id);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
 
-// Virtual for full profile URL
-userSchema.virtual('avatarUrl').get(function() {
-  if (this.avatar.startsWith('http')) {
-    return this.avatar;
+    // Update allowed fields
+    const allowedUpdates = ['name', 'age', 'sport', 'experience', 'fitnessLevel', 'goals', 'location', 'bio', 'preferences'];
+    allowedUpdates.forEach(field => {
+      if (req.body[field] !== undefined) {
+        user[field] = req.body[field];
+      }
+    });
+
+    await user.save();
+
+    res.json({
+      message: 'Profile updated successfully',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        age: user.age,
+        sport: user.sport,
+        experience: user.experience,
+        fitnessLevel: user.fitnessLevel,
+        goals: user.goals,
+        location: user.location,
+        bio: user.bio,
+        avatar: user.avatar,
+        preferences: user.preferences,
+        stats: user.stats
+      }
+    });
+
+  } catch (error) {
+    console.error('Update user error:', error);
+    res.status(500).json({ error: 'Server error' });
   }
-  return this.avatar ? `/uploads/avatars/${this.avatar}` : '/placeholder-user.jpg';
 });
 
-module.exports = mongoose.model('User', userSchema); 
+// @route   PATCH /api/users/preferences
+// @desc    Update user preferences
+// @access  Private
+router.patch('/preferences', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.userId);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Initialize preferences if they don't exist
+    if (!user.preferences) {
+      user.preferences = {};
+    }
+
+    // Update preferences
+    const { sports, budget, goals, fitnessLevel } = req.body;
+    
+    if (sports !== undefined) {
+      user.preferences.sports = sports;
+    }
+    if (budget !== undefined) {
+      user.preferences.budget = budget;
+    }
+    if (goals !== undefined) {
+      user.preferences.goals = goals;
+    }
+    if (fitnessLevel !== undefined) {
+      user.preferences.fitnessLevel = fitnessLevel;
+    }
+
+    await user.save();
+
+    res.json({ 
+      message: 'Preferences updated successfully',
+      preferences: user.preferences 
+    });
+
+  } catch (error) {
+    console.error('Update preferences error:', error);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+module.exports = router;

@@ -65,6 +65,7 @@ const adminRoutes = require('./routes/admin');
 const chatbotRoutes = require('./routes/chatbot');
 const sportRoutes = require('./routes/sports');
 const lessonRoutes = require('./routes/lessons');
+const coachRoutes = require('./routes/coach'); // <-- ADD THIS LINE
 
 // Routes
 app.use('/api/auth', require('./routes/auth'));
@@ -90,6 +91,7 @@ app.use('/api/maintenance', require('./routes/maintenance'));
 app.use('/api/chatbot', require('./routes/chatbot'));
 app.use('/api/sports', require('./routes/sports'));
 app.use('/api/lessons', require('./routes/lessons'));
+app.use('/api/coach', coachRoutes); // <-- ADD THIS LINE
 
 // Health check endpoint
 app.get('/api/health-check', (req, res) => {
@@ -141,4 +143,4 @@ server.listen(PORT, () => {
   console.log(`🌐 Frontend URL: ${process.env.FRONTEND_URL || 'http://localhost:3000'}`);
 });
 
-module.exports = { app, io }; 
+module.exports = { app, io };
